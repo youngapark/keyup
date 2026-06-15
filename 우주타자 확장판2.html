@@ -1,0 +1,827 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>우주 타자 연습 (Space Keyboard Trainer)</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Font Awesome for Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Noto+Sans+KR:wght@400;700;900&display=swap');
+
+    body {
+      font-family: 'Noto Sans KR', 'Orbitron', sans-serif;
+      background-color: #0b0b16;
+      overflow: hidden;
+    }
+
+    .space-bg {
+      background: radial-gradient(circle at center, #1a1a3a 0%, #080811 100%);
+    }
+
+    #game-sky {
+      min-height: 300px;
+    }
+
+    .text-2xs { font-size: 0.65rem; line-height: 0.85rem; }
+    .text-3xs { font-size: 0.55rem; line-height: 0.75rem; }
+
+    /* 별 가루 효과 */
+    .star {
+      position: absolute;
+      background-color: #ffffff;
+      border-radius: 50%;
+      animation: twinkle 3s infinite ease-in-out;
+    }
+
+    @keyframes twinkle {
+      0%, 100% { opacity: 0.2; }
+      50% { opacity: 1; }
+    }
+
+    /* 레이저/미사일 효과 */
+    .laser {
+      position: absolute;
+      width: 4px;
+      height: 20px;
+      background: linear-gradient(to top, #ff0055, #ffdd00);
+      box-shadow: 0 0 8px #ff0055;
+      border-radius: 2px;
+    }
+
+    /* 폭발 파티클 */
+    .particle {
+      position: absolute;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      pointer-events: none;
+    }
+
+    /* 키보드 키 스타일 활성화 효과 */
+    .key-active {
+      background-color: #3b82f6 !important;
+      color: white !important;
+      transform: scale(0.95);
+      box-shadow: 0 0 12px #3b82f6;
+    }
+
+    .key-target {
+      background-color: #ef4444 !important;
+      border-color: #ef4444 !important;
+      color: white !important;
+      animation: pulse 1s infinite;
+      box-shadow: 0 0 10px #ef4444;
+      opacity: 1 !important;
+    }
+
+    .key-target .key-kr-label {
+      color: white !important;
+    }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.05); }
+    }
+  </style>
+</head>
+<body class="space-bg text-white h-screen select-none relative flex flex-col justify-between">
+
+  <!-- 별 배경 레이어 (JS로 동적 생성) -->
+  <div id="stars-container" class="absolute inset-0 pointer-events-none z-0"></div>
+
+  <!-- 게임 상단 정보 바 -->
+  <header id="game-header" class="hidden z-10 w-full px-6 py-4 flex justify-between items-center bg-black/40 backdrop-blur-md border-b border-purple-900/40">
+    <div class="flex items-center space-x-6">
+      <button id="btn-back-menu" class="px-3 py-1.5 bg-gray-800/80 hover:bg-gray-700 text-sm rounded-lg border border-gray-700 transition flex items-center gap-2">
+        <i class="fa-solid fa-arrow-left"></i> 메뉴로
+      </button>
+      <div class="text-sm md:text-base font-bold text-cyan-400">
+        모드: <span id="info-lang" class="text-white">한글</span> |
+        단계: <span id="info-stage" class="text-white">1단계</span>
+      </div>
+    </div>
+
+    <div class="flex items-center space-x-8">
+      <div class="text-right">
+        <span class="text-xs text-gray-400 block">SCORE</span>
+        <span id="info-score" class="text-xl md:text-2xl font-bold text-yellow-400 font-mono">0000</span>
+      </div>
+      <div class="text-right">
+        <span class="text-xs text-gray-400 block">LIFE</span>
+        <div class="flex gap-1 mt-1" id="info-life">
+          <!-- 생명 하트 아이콘들 동적 생성 -->
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- 메인 화면 (언어 및 단계 선택) -->
+  <main id="screen-start" class="z-10 flex-1 flex flex-col justify-center items-center px-4 overflow-y-auto py-6">
+    <div class="max-w-md w-full bg-slate-900/80 border border-purple-500/30 rounded-2xl p-6 md:p-8 backdrop-blur-lg shadow-2xl text-center">
+      <div class="mb-4 flex justify-center">
+        <div class="relative">
+          <i class="fa-solid fa-user-astronaut text-5xl md:text-6xl text-purple-400 animate-bounce"></i>
+          <i class="fa-solid fa-meteor text-2xl md:text-3xl text-orange-500 absolute -top-4 -right-4 animate-pulse"></i>
+        </div>
+      </div>
+      <h1 class="text-2xl md:text-4xl font-extrabold mb-2 tracking-wider bg-gradient-to-r from-cyan-400 via-pink-500 to-yellow-400 bg-clip-text text-transparent">
+        우주 타자 디펜스
+      </h1>
+      <p class="text-gray-400 text-xs md:text-sm mb-6">기본 자리부터 전체 자판까지! 자리 위치 집중 훈련</p>
+
+      <div id="setup-form" class="space-y-5">
+        <!-- 언어 선택 -->
+        <div>
+          <label class="block text-left text-sm font-bold text-cyan-400 mb-2">1. 언어 선택 (Language)</label>
+          <div class="grid grid-cols-2 gap-3">
+            <label class="cursor-pointer">
+              <input type="radio" name="lang" value="ko" checked class="sr-only peer">
+              <div class="py-3 px-4 rounded-xl border border-gray-700 bg-gray-800/50 text-gray-300 peer-checked:border-cyan-500 peer-checked:bg-cyan-950/40 peer-checked:text-cyan-300 font-bold transition hover:bg-gray-800">
+                한국어 (자모)
+              </div>
+            </label>
+            <label class="cursor-pointer">
+              <input type="radio" name="lang" value="en" class="sr-only peer">
+              <div class="py-3 px-4 rounded-xl border border-gray-700 bg-gray-800/50 text-gray-300 peer-checked:border-cyan-500 peer-checked:bg-cyan-950/40 peer-checked:text-cyan-300 font-bold transition hover:bg-gray-800">
+                English (알파벳)
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <!-- 단계 선택 -->
+        <div>
+          <label class="block text-left text-sm font-bold text-pink-400 mb-2">2. 단계 선택 (Stage)</label>
+          <div class="grid grid-cols-2 gap-3">
+            <label class="cursor-pointer">
+              <input type="radio" name="stage" value="1" checked class="sr-only peer">
+              <div class="py-2.5 px-3 rounded-xl border border-gray-700 bg-gray-800/50 text-gray-300 peer-checked:border-pink-500 peer-checked:bg-pink-950/40 peer-checked:text-pink-300 font-bold transition hover:bg-gray-800 text-left">
+                <span class="block text-sm">1단계 · 홈 줄</span>
+                <span class="block text-3xs text-gray-400 font-normal mt-1">ASDF JKL; (기본자리)</span>
+              </div>
+            </label>
+            <label class="cursor-pointer">
+              <input type="radio" name="stage" value="2" class="sr-only peer">
+              <div class="py-2.5 px-3 rounded-xl border border-gray-700 bg-gray-800/50 text-gray-300 peer-checked:border-pink-500 peer-checked:bg-pink-950/40 peer-checked:text-pink-300 font-bold transition hover:bg-gray-800 text-left">
+                <span class="block text-sm">2단계 · 윗줄</span>
+                <span class="block text-3xs text-gray-400 font-normal mt-1">QWERTYUIOP</span>
+              </div>
+            </label>
+            <label class="cursor-pointer">
+              <input type="radio" name="stage" value="3" class="sr-only peer">
+              <div class="py-2.5 px-3 rounded-xl border border-gray-700 bg-gray-800/50 text-gray-300 peer-checked:border-pink-500 peer-checked:bg-pink-950/40 peer-checked:text-pink-300 font-bold transition hover:bg-gray-800 text-left">
+                <span class="block text-sm">3단계 · 아래 줄</span>
+                <span class="block text-3xs text-gray-400 font-normal mt-1">ZXCVBNM,./</span>
+              </div>
+            </label>
+            <label class="cursor-pointer">
+              <input type="radio" name="stage" value="4" class="sr-only peer">
+              <div class="py-2.5 px-3 rounded-xl border border-gray-700 bg-gray-800/50 text-gray-300 peer-checked:border-pink-500 peer-checked:bg-pink-950/40 peer-checked:text-pink-300 font-bold transition hover:bg-gray-800 text-left">
+                <span class="block text-sm">4단계 · 전체</span>
+                <span class="block text-3xs text-gray-400 font-normal mt-1">모든 글자 위치 종합</span>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <button type="button" id="btn-start-game" class="w-full py-4 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 rounded-xl font-bold text-lg shadow-lg hover:shadow-indigo-500/30 transform transition active:scale-95">
+          게임 시작하기 <i class="fa-solid fa-play ml-2"></i>
+        </button>
+      </div>
+    </div>
+  </main>
+
+  <!-- 실제 게임 플레이 구역 -->
+  <main id="screen-game" class="hidden z-10 flex-1 relative w-full overflow-hidden">
+    <!-- 우주인 및 적들이 배치되는 하늘 -->
+    <div id="game-sky" class="absolute inset-0 pb-16"></div>
+
+    <!-- 우리편 우주선 (바닥에 배치되어 타격하는 비주얼 효과) -->
+    <div id="player-ship" class="absolute bottom-4 left-1/2 transform -translate-x-1/2 flex flex-col items-center transition-all duration-300">
+      <div class="text-xs text-yellow-400/80 bg-black/60 px-2 py-0.5 rounded-full mb-1 border border-yellow-500/20 font-bold animate-pulse">
+        MY SHIP
+      </div>
+      <svg width="60" height="50" viewBox="0 0 60 50" fill="none" xmlns="http://www.w3.org/2000/svg" class="drop-shadow-[0_0_10px_rgba(59,130,246,0.6)]">
+        <path d="M30 0L55 35H38L30 25L22 35H5L30 0Z" fill="#3B82F6" stroke="#60A5FA" stroke-width="2"/>
+        <circle cx="30" cy="22" r="4" fill="#60A5FA"/>
+        <rect x="26" y="35" width="8" height="8" rx="1" fill="#EF4444"/>
+        <path d="M22 35L15 45H10L18 35H22Z" fill="#1D4ED8"/>
+        <path d="M38 35L45 45H50L42 35H38Z" fill="#1D4ED8"/>
+      </svg>
+      <div id="ship-thruster" class="w-4 h-4 bg-orange-500 rounded-full blur-xs animate-ping mt-1 opacity-80"></div>
+    </div>
+  </main>
+
+  <!-- 게임오버 팝업 (모달) -->
+  <div id="modal-gameover" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div class="max-w-sm w-full bg-slate-900 border border-red-500/40 rounded-2xl p-8 text-center shadow-2xl">
+      <div class="w-16 h-16 bg-red-950/50 border border-red-500 rounded-full flex items-center justify-center mx-auto mb-4 text-red-500 text-3xl">
+        <i class="fa-solid fa-circle-exclamation"></i>
+      </div>
+      <h2 class="text-2xl font-bold text-red-400 mb-2">GAME OVER</h2>
+      <p class="text-gray-400 text-sm mb-6">지구가 우주인에게 점령당했습니다!</p>
+
+      <div class="bg-gray-950/80 rounded-xl p-4 mb-6 border border-gray-800">
+        <div class="flex justify-between text-sm mb-2">
+          <span class="text-gray-400">최종 점수</span>
+          <span id="final-score" class="font-bold text-yellow-400 font-mono text-lg">0</span>
+        </div>
+        <div class="flex justify-between text-sm">
+          <span class="text-gray-400">맞춘 우주인</span>
+          <span id="final-kills" class="font-bold text-cyan-400 font-mono">0명</span>
+        </div>
+      </div>
+
+      <div class="space-y-2">
+        <button id="btn-restart" class="w-full py-3 bg-red-600 hover:bg-red-500 rounded-xl font-bold transition">
+          다시 도전하기
+        </button>
+        <button id="btn-home" class="w-full py-3 bg-gray-800 hover:bg-gray-700 rounded-xl text-gray-300 font-bold transition">
+          메인으로 이동
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 게임 하단: 키보드 레이아웃 힌트 판 -->
+  <footer class="z-10 w-full p-3 md:p-4 bg-slate-950/90 border-t border-purple-900/50 flex flex-col items-center">
+    <!-- 힌트 글자 알림판 -->
+    <div class="mb-2 text-center flex items-center gap-2 flex-wrap justify-center px-2">
+      <span class="text-xs text-gray-400 bg-gray-900 px-2 py-1 rounded-md border border-gray-800 whitespace-nowrap">입력 힌트</span>
+      <span id="hint-text" class="text-sm font-bold text-yellow-300"></span>
+    </div>
+
+    <!-- 키보드 레이아웃 (전체 자판, 단계에 따라 활성 표시) -->
+    <div id="keyboard-container" class="w-full max-w-2xl font-mono"></div>
+  </footer>
+
+  <!-- 효과음 대체용 비주얼 플래시/텍스트 알림창 -->
+  <div id="toast-container" class="fixed top-20 left-1/2 transform -translate-x-1/2 z-50 pointer-events-none flex flex-col gap-2"></div>
+
+  <script>
+    // --- [전체 자판 레이아웃 정의 (숫자 제외)] ---
+    const KEY_ROWS = {
+      top:    ['KeyQ','KeyW','KeyE','KeyR','KeyT','KeyY','KeyU','KeyI','KeyO','KeyP'],
+      home:   ['KeyA','KeyS','KeyD','KeyF','KeyG','KeyH','KeyJ','KeyK','KeyL','Semicolon'],
+      bottom: ['KeyZ','KeyX','KeyC','KeyV','KeyB','KeyN','KeyM','Comma','Period']
+    };
+
+    // 한글 2벌식 자판 매핑 (QWERTY 자리 그대로)
+    const KR_MAP = {
+      KeyQ:'ㅂ', KeyW:'ㅈ', KeyE:'ㄷ', KeyR:'ㄱ', KeyT:'ㅅ', KeyY:'ㅛ', KeyU:'ㅕ', KeyI:'ㅑ', KeyO:'ㅐ', KeyP:'ㅔ',
+      KeyA:'ㅁ', KeyS:'ㄴ', KeyD:'ㅇ', KeyF:'ㄹ', KeyG:'ㅎ', KeyH:'ㅗ', KeyJ:'ㅓ', KeyK:'ㅏ', KeyL:'ㅣ', Semicolon:';',
+      KeyZ:'ㅋ', KeyX:'ㅌ', KeyC:'ㅊ', KeyV:'ㅍ', KeyB:'ㅠ', KeyN:'ㅜ', KeyM:'ㅡ', Comma:',', Period:'.'
+    };
+
+    // 영문 키 라벨
+    function enLabel(key) {
+      if (key === 'Semicolon') return ';';
+      if (key === 'Comma') return ',';
+      if (key === 'Period') return '.';
+      return key.replace('Key', '');
+    }
+
+    // 단계별 학습 키 묶음
+    const STAGE_KEYS = {
+      1: ['KeyA','KeyS','KeyD','KeyF','KeyJ','KeyK','KeyL','Semicolon'], // 홈 줄 (기본자리)
+      2: [...KEY_ROWS.top],                                              // 윗줄
+      3: [...KEY_ROWS.bottom],                                           // 아래 줄
+      4: [...KEY_ROWS.top, ...KEY_ROWS.home, ...KEY_ROWS.bottom]         // 전체
+    };
+
+    const STAGE_NAMES = {
+      1: '1단계 (홈 줄)',
+      2: '2단계 (윗줄)',
+      3: '3단계 (아래 줄)',
+      4: '4단계 (전체)'
+    };
+
+    // --- [게임 상태 변수] ---
+    let gameActive = false;
+    let selectedLang = 'ko'; // 'ko' or 'en'
+    let selectedStage = 1;   // 1~4
+    let currentStageKeys = STAGE_KEYS[1];
+    let score = 0;
+    let life = 5;
+    let maxLife = 5;
+    let enemies = [];
+    let enemyIdCounter = 0;
+    let spawnTimer = null;
+    let gameLoopTimer = null;
+    let killsCount = 0;
+
+    // 단계별 스폰 간격 및 속도 설정
+    const STAGE_DIFFICULTY = {
+      1: { spawnInterval: 3200, baseSpeed: 0.7 },
+      2: { spawnInterval: 3000, baseSpeed: 0.75 },
+      3: { spawnInterval: 3000, baseSpeed: 0.75 },
+      4: { spawnInterval: 2600, baseSpeed: 0.85 }
+    };
+    let spawnInterval = 3200;
+    let baseSpeed = 0.7;
+
+    // --- [DOM 요소] ---
+    const starsContainer = document.getElementById('stars-container');
+    const screenStart = document.getElementById('screen-start');
+    const screenGame = document.getElementById('screen-game');
+    const setupForm = document.getElementById('setup-form');
+    const gameSky = document.getElementById('game-sky');
+    const gameHeader = document.getElementById('game-header');
+
+    const infoLang = document.getElementById('info-lang');
+    const infoStage = document.getElementById('info-stage');
+    const infoScore = document.getElementById('info-score');
+    const infoLife = document.getElementById('info-life');
+
+    const hintText = document.getElementById('hint-text');
+    const playerShip = document.getElementById('player-ship');
+    const keyboardContainer = document.getElementById('keyboard-container');
+
+    const modalGameOver = document.getElementById('modal-gameover');
+    const finalScore = document.getElementById('final-score');
+    const finalKills = document.getElementById('final-kills');
+
+    const btnRestart = document.getElementById('btn-restart');
+    const btnHome = document.getElementById('btn-home');
+    const btnBackMenu = document.getElementById('btn-back-menu');
+    const toastContainer = document.getElementById('toast-container');
+
+    // --- [배경 별 생성] ---
+    function initStars() {
+      starsContainer.innerHTML = '';
+      const starCount = 60;
+      for (let i = 0; i < starCount; i++) {
+        const star = document.createElement('div');
+        star.classList.add('star');
+        const size = Math.random() * 2 + 1;
+        star.style.width = `${size}px`;
+        star.style.height = `${size}px`;
+        star.style.left = `${Math.random() * 100}%`;
+        star.style.top = `${Math.random() * 100}%`;
+        star.style.animationDelay = `${Math.random() * 3}s`;
+        starsContainer.appendChild(star);
+      }
+    }
+    initStars();
+
+    // --- [전체 자판 키보드 렌더링] ---
+    function renderKeyboardRow(keys, activeKeys) {
+      const keysHtml = keys.map(key => {
+        const isActive = activeKeys.includes(key);
+        const eLabel = enLabel(key);
+        const kLabel = KR_MAP[key];
+        const bump = (key === 'KeyF' || key === 'KeyJ')
+          ? `<span class="absolute bottom-0.5 w-2 h-0.5 bg-gray-400 rounded-full"></span>`
+          : '';
+        const boxClasses = isActive
+          ? 'bg-slate-800 border-slate-700 text-slate-300 font-bold'
+          : 'bg-slate-900 border-slate-800 text-slate-500 opacity-40';
+        const krClasses = isActive ? 'key-kr-label text-yellow-400' : 'key-kr-label text-slate-600';
+        return `<div id="key-${key}" class="w-7 h-8 md:w-10 md:h-10 ${boxClasses} border rounded flex flex-col justify-center items-center transition-all relative">
+            <span class="text-2xs md:text-sm">${eLabel}</span><span class="text-2xs md:text-xs ${krClasses}">${kLabel}</span>${bump}
+          </div>`;
+      }).join('');
+      return `<div class="flex justify-center gap-1 mb-1">${keysHtml}</div>`;
+    }
+
+    function renderKeyboard() {
+      const activeKeys = currentStageKeys;
+      keyboardContainer.innerHTML =
+        renderKeyboardRow(KEY_ROWS.top, activeKeys) +
+        renderKeyboardRow(KEY_ROWS.home, activeKeys) +
+        renderKeyboardRow(KEY_ROWS.bottom, activeKeys);
+    }
+    // 시작 화면에서도 미리 1단계 키보드 표시
+    renderKeyboard();
+
+    // --- [알림 토스트 기능 (사운드 대용)] ---
+    function showToast(message, type = 'info') {
+      const toast = document.createElement('div');
+      let bgColor = 'bg-slate-800/90 border-slate-700 text-slate-200';
+      if (type === 'success') bgColor = 'bg-emerald-950/90 border-emerald-500 text-emerald-400';
+      if (type === 'error') bgColor = 'bg-rose-950/90 border-rose-500 text-rose-400';
+      if (type === 'warn') bgColor = 'bg-amber-950/90 border-amber-500 text-amber-400';
+
+      toast.className = `px-4 py-2 rounded-xl border text-xs font-bold shadow-lg flex items-center gap-2 transform transition-all duration-300 translate-y-2 opacity-0 ${bgColor}`;
+      toast.innerHTML = `<i class="fa-solid ${type === 'success' ? 'fa-circle-check' : type === 'error' ? 'fa-triangle-exclamation' : 'fa-circle-info'}"></i> ${message}`;
+
+      toastContainer.appendChild(toast);
+
+      setTimeout(() => {
+        toast.classList.remove('translate-y-2', 'opacity-0');
+      }, 50);
+
+      setTimeout(() => {
+        toast.classList.add('translate-y-2', 'opacity-0');
+        setTimeout(() => {
+          toast.remove();
+        }, 300);
+      }, 1500);
+    }
+
+    // --- [하트 생명 UI 업데이트] ---
+    function updateLifeUI() {
+      infoLife.innerHTML = '';
+      for (let i = 0; i < maxLife; i++) {
+        const heart = document.createElement('i');
+        if (i < life) {
+          heart.className = 'fa-solid fa-heart text-red-500 text-sm animate-pulse';
+        } else {
+          heart.className = 'fa-regular fa-heart text-gray-600 text-sm';
+        }
+        infoLife.appendChild(heart);
+      }
+    }
+
+    // --- [게임 설정 및 시작] ---
+    const btnStartGame = document.getElementById('btn-start-game');
+    btnStartGame.addEventListener('click', () => {
+      const langInput = setupForm.querySelector('input[name="lang"]:checked');
+      const stageInput = setupForm.querySelector('input[name="stage"]:checked');
+
+      selectedLang = langInput ? langInput.value : 'ko';
+      selectedStage = stageInput ? parseInt(stageInput.value) : 1;
+
+      startGame();
+    });
+
+    function startGame() {
+      // UI 전환
+      screenStart.classList.add('hidden');
+      screenGame.classList.remove('hidden');
+      gameHeader.classList.remove('hidden');
+      modalGameOver.classList.add('hidden');
+
+      // 변수 초기화
+      score = 0;
+      life = 5;
+      killsCount = 0;
+      enemies = [];
+      enemyIdCounter = 0;
+      gameSky.innerHTML = '';
+
+      infoScore.textContent = '0000';
+      infoLang.textContent = selectedLang === 'ko' ? '한국어' : 'English';
+      infoStage.textContent = STAGE_NAMES[selectedStage];
+      updateLifeUI();
+
+      // 단계별 학습 키 및 난이도 설정
+      currentStageKeys = STAGE_KEYS[selectedStage];
+      spawnInterval = STAGE_DIFFICULTY[selectedStage].spawnInterval;
+      baseSpeed = STAGE_DIFFICULTY[selectedStage].baseSpeed;
+
+      // 키보드 다시 그리기 (해당 단계 키 활성화)
+      renderKeyboard();
+
+      gameActive = true;
+      showToast("우주 전투 시작! 화면의 글자에 맞는 키를 누르세요.", "info");
+
+      // 타이머 시작
+      spawnTimer = setInterval(spawnEnemy, spawnInterval);
+      gameLoopTimer = requestAnimationFrame(updateGame);
+
+      // 첫 힌트 갱신
+      updateHint();
+    }
+
+    // --- [우주인(적) 생성] ---
+    function spawnEnemy() {
+      if (!gameActive) return;
+
+      // 현재 단계의 키 묶음에서 랜덤 선택
+      const key = currentStageKeys[Math.floor(Math.random() * currentStageKeys.length)];
+      const text = selectedLang === 'ko' ? KR_MAP[key] : enLabel(key);
+      const requiredKeys = [key];
+
+      // 화면 너비에 맞게 랜덤 가로 위치 지정 (양 끝 패딩 부여)
+      const skyWidth = gameSky.clientWidth || window.innerWidth;
+      const xPos = Math.random() * (skyWidth - 120) + 40; // 40px ~ Width-80px
+
+      // 우주인 엘리먼트 생성
+      const enemyId = `enemy-${enemyIdCounter++}`;
+      const enemyEl = document.createElement('div');
+      enemyEl.id = enemyId;
+      enemyEl.className = "absolute flex flex-col items-center transition-transform duration-100 ease-linear";
+      enemyEl.style.left = `${xPos}px`;
+      enemyEl.style.top = `-80px`; // 위쪽 바깥에서 생성되어 하강
+
+      // 랜덤 스킨 색상 적용
+      const alienColors = ['text-green-400', 'text-purple-400', 'text-cyan-400', 'text-pink-400'];
+      const chosenColor = alienColors[Math.floor(Math.random() * alienColors.length)];
+
+      // 우주인 외관 (귀여운 외계인 아이콘 및 글자판)
+      enemyEl.innerHTML = `
+        <div class="relative flex flex-col items-center">
+          <div class="w-0.5 h-12 bg-indigo-500/30 -mt-10 mb-1"></div>
+          <div class="animate-bounce" style="animation-duration: ${2 + Math.random() * 2}s">
+            <i class="fa-solid fa-user-astronaut text-4xl ${chosenColor} drop-shadow-[0_0_8px_rgba(100,200,255,0.4)]"></i>
+          </div>
+          <div class="mt-2 px-3 py-1 bg-slate-900 border-2 border-indigo-500/80 rounded-xl shadow-lg flex flex-col items-center min-w-[50px]">
+            <span class="text-xl font-black text-yellow-300 font-sans tracking-wide select-none">${text}</span>
+          </div>
+        </div>
+      `;
+
+      gameSky.appendChild(enemyEl);
+
+      enemies.push({
+        id: enemyId,
+        el: enemyEl,
+        text: text,
+        requiredKeys: requiredKeys,
+        currentKeyIndex: 0,
+        y: -80,
+        x: xPos,
+        speed: baseSpeed + Math.random() * 0.4
+      });
+
+      updateHint();
+    }
+
+    // --- [게임 프레임 업데이트 루프] ---
+    function updateGame() {
+      if (!gameActive) return;
+
+      let skyHeight = gameSky.clientHeight;
+      if (!skyHeight || skyHeight < 200) {
+        skyHeight = Math.max(window.innerHeight - 160, 300);
+      }
+
+      for (let i = enemies.length - 1; i >= 0; i--) {
+        const enemy = enemies[i];
+        enemy.y += enemy.speed;
+        enemy.el.style.transform = `translateY(${enemy.y}px)`;
+
+        if (enemy.y >= skyHeight - 80) {
+          life--;
+          updateLifeUI();
+          showToast(`우주선 침투 허용! 생명 차감 (-1)`, "error");
+
+          triggerScreenShake();
+
+          enemy.el.remove();
+          enemies.splice(i, 1);
+
+          if (life <= 0) {
+            endGame();
+            return;
+          }
+          updateHint();
+        }
+      }
+
+      gameLoopTimer = requestAnimationFrame(updateGame);
+    }
+
+    function triggerScreenShake() {
+      document.body.classList.add('translate-x-1', 'bg-red-950/20');
+      setTimeout(() => {
+        document.body.classList.remove('translate-x-1', 'bg-red-950/20');
+        document.body.classList.add('-translate-x-1');
+        setTimeout(() => {
+          document.body.classList.remove('-translate-x-1');
+        }, 50);
+      }, 50);
+    }
+
+    // --- [키보드 힌트 하이라이트 시스템] ---
+    function updateHint() {
+      document.querySelectorAll('.key-target').forEach(el => {
+        el.classList.remove('key-target');
+      });
+
+      if (!gameActive || enemies.length === 0) {
+        hintText.innerHTML = "우주인이 다가오기를 기다리는 중...";
+        return;
+      }
+
+      // 가장 바닥에 가깝게 내려온 우주인을 타겟팅
+      let targetEnemy = enemies[0];
+      let lowestY = -999;
+      for (const enemy of enemies) {
+        if (enemy.y > lowestY) {
+          lowestY = enemy.y;
+          targetEnemy = enemy;
+        }
+      }
+
+      if (!targetEnemy) return;
+
+      const nextKey = targetEnemy.requiredKeys[targetEnemy.currentKeyIndex];
+      if (!nextKey) return;
+
+      const keyChar = selectedLang === 'ko' ? KR_MAP[nextKey] : enLabel(nextKey);
+
+      hintText.innerHTML = `화면의 <span class="text-pink-400 text-base font-black px-1">${targetEnemy.text}</span>을(를) 파괴하기 위해 <span class="text-cyan-400 text-base font-black border-b-2 border-cyan-400 px-1 font-mono">${keyChar}</span> 키를 누르세요!`;
+
+      const keyEl = document.getElementById(`key-${nextKey}`);
+      if (keyEl) {
+        keyEl.classList.add('key-target');
+      }
+    }
+
+    // --- [미사일 발사 비주얼 효과] ---
+    function fireLaser(startX, startY, targetX, targetY, callback) {
+      const laser = document.createElement('div');
+      laser.className = 'laser';
+
+      const shipRect = playerShip.getBoundingClientRect();
+      const originX = shipRect.left + shipRect.width / 2;
+      const originY = shipRect.top;
+
+      laser.style.left = `${originX}px`;
+      laser.style.top = `${originY}px`;
+
+      const angle = Math.atan2(targetY - originY, targetX - originX) * (180 / Math.PI);
+      laser.style.transform = `rotate(${angle + 90}deg)`;
+      laser.style.transformOrigin = 'top center';
+
+      document.body.appendChild(laser);
+
+      const duration = 250; // ms
+      const startTime = performance.now();
+
+      function animateLaser(time) {
+        const elapsed = time - startTime;
+        const progress = Math.min(elapsed / duration, 1);
+
+        const currentX = originX + (targetX - originX) * progress;
+        const currentY = originY + (targetY - originY) * progress;
+
+        laser.style.left = `${currentX}px`;
+        laser.style.top = `${currentY}px`;
+
+        if (progress < 1) {
+          requestAnimationFrame(animateLaser);
+        } else {
+          laser.remove();
+          if (callback) callback();
+        }
+      }
+      requestAnimationFrame(animateLaser);
+    }
+
+    // --- [폭발 파티클 이펙트] ---
+    function createExplosion(x, y) {
+      const particleCount = 15;
+      const colors = ['#ff3b30', '#ffcc00', '#4cd964', '#5ac8fa', '#007aff', '#ff2d55'];
+
+      for (let i = 0; i < particleCount; i++) {
+        const particle = document.createElement('div');
+        particle.className = 'particle';
+        particle.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+        particle.style.left = `${x}px`;
+        particle.style.top = `${y}px`;
+        document.body.appendChild(particle);
+
+        const angle = Math.random() * Math.PI * 2;
+        const speed = Math.random() * 5 + 2;
+        const vx = Math.cos(angle) * speed;
+        const vy = Math.sin(angle) * speed;
+
+        let opacity = 1;
+        let px = x;
+        let py = y;
+
+        function updateParticle() {
+          px += vx;
+          py += vy;
+          opacity -= 0.03;
+
+          particle.style.left = `${px}px`;
+          particle.style.top = `${py}px`;
+          particle.style.opacity = opacity;
+
+          if (opacity > 0) {
+            requestAnimationFrame(updateParticle);
+          } else {
+            particle.remove();
+          }
+        }
+        requestAnimationFrame(updateParticle);
+      }
+    }
+
+    // --- [핵심 입력 이벤트 처리] ---
+    window.addEventListener('keydown', (e) => {
+      if (!gameActive) return;
+      if (e.repeat) return;
+
+      const pressedKey = e.code;
+
+      // 현재 단계에서 학습 중인 키 외에는 무시
+      if (!currentStageKeys.includes(pressedKey)) return;
+
+      const keyEl = document.getElementById(`key-${pressedKey}`);
+      if (keyEl) {
+        keyEl.classList.add('key-active');
+        setTimeout(() => {
+          keyEl.classList.remove('key-active');
+        }, 120);
+      }
+
+      let targetEnemy = null;
+      let matchedIndex = -1;
+
+      for (let i = 0; i < enemies.length; i++) {
+        const enemy = enemies[i];
+        const nextRequiredKey = enemy.requiredKeys[enemy.currentKeyIndex];
+
+        if (nextRequiredKey === pressedKey) {
+          targetEnemy = enemy;
+          matchedIndex = i;
+          break;
+        }
+      }
+
+      if (targetEnemy) {
+        const targetRect = targetEnemy.el.getBoundingClientRect();
+        playerShip.style.left = `${targetRect.left + targetRect.width/2}px`;
+
+        targetEnemy.currentKeyIndex++;
+
+        if (targetEnemy.currentKeyIndex >= targetEnemy.requiredKeys.length) {
+          const enemyRect = targetEnemy.el.getBoundingClientRect();
+          const targetX = enemyRect.left + enemyRect.width / 2;
+          const targetY = enemyRect.top + enemyRect.height / 2;
+
+          const currentEnemyId = targetEnemy.id;
+
+          fireLaser(0, 0, targetX, targetY, () => {
+            createExplosion(targetX, targetY);
+
+            const finalIndex = enemies.findIndex(en => en.id === currentEnemyId);
+            if (finalIndex !== -1) {
+              enemies[finalIndex].el.remove();
+              enemies.splice(finalIndex, 1);
+            }
+
+            score += selectedStage === 1 ? 100 : selectedStage === 4 ? 200 : 150;
+            killsCount++;
+            infoScore.textContent = String(score).padStart(4, '0');
+            showToast("HIT! 타격 성공!", "success");
+
+            updateHint();
+          });
+        } else {
+          const enemyRect = targetEnemy.el.getBoundingClientRect();
+          const targetX = enemyRect.left + enemyRect.width / 2;
+          const targetY = enemyRect.top + enemyRect.height;
+
+          fireLaser(0, 0, targetX, targetY);
+          updateHint();
+        }
+      } else {
+        showToast("오타! 손가락 위치를 다시 확인하세요.", "warn");
+
+        playerShip.classList.add('translate-y-1');
+        setTimeout(() => playerShip.classList.remove('translate-y-1'), 100);
+      }
+    });
+
+    // --- [게임 강제 종료 및 게임오버] ---
+    function endGame() {
+      gameActive = false;
+      clearInterval(spawnTimer);
+      cancelAnimationFrame(gameLoopTimer);
+
+      enemies.forEach(en => en.el.remove());
+      enemies = [];
+
+      finalScore.textContent = score;
+      finalKills.textContent = `${killsCount}명`;
+
+      modalGameOver.classList.remove('hidden');
+    }
+
+    // --- [뒤로 가기 및 재도전 버튼 바인딩] ---
+    function returnToMenu() {
+      gameActive = false;
+      clearInterval(spawnTimer);
+      cancelAnimationFrame(gameLoopTimer);
+
+      screenGame.classList.add('hidden');
+      gameHeader.classList.add('hidden');
+      modalGameOver.classList.add('hidden');
+      screenStart.classList.remove('hidden');
+    }
+
+    btnBackMenu.addEventListener('click', returnToMenu);
+    btnHome.addEventListener('click', returnToMenu);
+
+    btnRestart.addEventListener('click', () => {
+      modalGameOver.classList.add('hidden');
+      startGame();
+    });
+
+    window.addEventListener('resize', () => {
+      if (playerShip) {
+        playerShip.style.left = '50%';
+      }
+    });
+  </script>
+</body>
+</html>
